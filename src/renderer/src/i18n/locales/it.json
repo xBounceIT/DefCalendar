@@ -240,6 +240,7 @@
     "locationTooLongForMaps": "Il luogo è troppo lungo per Google Maps",
     "desktopReminder": "Promemoria desktop",
     "reminderMinutes": "Minuti promemoria",
+    "reminderOneDay": "1 giorno prima",
     "notes": "Note",
     "calendar": "Calendario",
     "createEvent": "Crea evento",
