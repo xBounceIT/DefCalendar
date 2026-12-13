@@ -1349,6 +1349,9 @@ function EventToolbar({
   };
 
   const getReminderLabel = () => {
+    if (!form.isReminderOn) {
+      return t("eventEditor.reminderDisabled");
+    }
     if (form.reminderMinutesBeforeStart === oneDayReminder.value) {
       return oneDayReminder.label;
     }
