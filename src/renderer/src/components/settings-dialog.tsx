@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -717,6 +717,8 @@ function SettingsDialog({
   onSave,
 }: SettingsDialogProps): React.JSX.Element | null {
   const { t } = useTranslation();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const [activeSection, setActiveSection] = useState<SettingsSection>("appearance");
 
   useEffect(() => {
@@ -724,6 +726,24 @@ function SettingsDialog({
       setActiveSection(initialSection);
     }
   }, [isOpen, initialSection]);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) {
+      return;
+    }
+
+    const opener = document.activeElement;
+    dialog.showModal();
+    closeRef.current?.focus();
+
+    return () => {
+      dialog.close();
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus();
+      }
+    };
+  }, [isOpen]);
 
   if (!isOpen) {
     return null;
@@ -765,40 +785,50 @@ function SettingsDialog({
   }
 
   return (
-    <div className="settings-scrim">
-      <button
-        aria-label={t("common.close")}
-        className="settings-scrim__dismiss"
-        onClick={onClose}
-        type="button"
-      />
-      <div className="settings-dialog">
-        <header className="settings-dialog__header">
-          <h2>{t("sidebar.settings")}</h2>
-          <button className="settings-dialog__close" onClick={onClose} type="button">
-            <CloseIcon />
-          </button>
-        </header>
-        <div className="settings-dialog__content">
-          <nav className="settings-nav">
-            {sections.map((section) => (
-              <button
-                key={section.id}
-                className={`settings-nav__item ${
-                  activeSection === section.id ? "settings-nav__item--active" : ""
-                }`}
-                onClick={() => setActiveSection(section.id)}
-                type="button"
-              >
-                <FontAwesomeIcon className="settings-nav__icon" icon={section.icon} />
-                <span>{section.label}</span>
-              </button>
-            ))}
-          </nav>
-          <div className="settings-panel">{renderSectionContent()}</div>
-        </div>
+    <dialog
+      aria-labelledby="settings-title"
+      aria-modal="true"
+      className="settings-dialog"
+      closedby="any"
+      onCancel={(event) => {
+        if (event.target === event.currentTarget) {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+      ref={dialogRef}
+    >
+      <header className="settings-dialog__header">
+        <h2 id="settings-title">{t("sidebar.settings")}</h2>
+        <button
+          aria-label={t("common.close")}
+          className="settings-dialog__close"
+          onClick={onClose}
+          ref={closeRef}
+          type="button"
+        >
+          <CloseIcon />
+        </button>
+      </header>
+      <div className="settings-dialog__content">
+        <nav className="settings-nav">
+          {sections.map((section) => (
+            <button
+              key={section.id}
+              className={`settings-nav__item ${
+                activeSection === section.id ? "settings-nav__item--active" : ""
+              }`}
+              onClick={() => setActiveSection(section.id)}
+              type="button"
+            >
+              <FontAwesomeIcon className="settings-nav__icon" icon={section.icon} />
+              <span>{section.label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="settings-panel">{renderSectionContent()}</div>
       </div>
-    </div>
+    </dialog>
   );
 }
 

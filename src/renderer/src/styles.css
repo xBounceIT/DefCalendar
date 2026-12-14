@@ -3392,28 +3392,15 @@ button {
 }
 
 /* Settings Dialog Styles */
-.settings-scrim {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 24px;
+.settings-dialog::backdrop {
   background: var(--scrim-overlay);
-  z-index: 1000;
-}
-
-.settings-scrim__dismiss {
-  position: absolute;
-  inset: 0;
-  border: 0;
-  padding: 0;
-  background: transparent;
 }
 
 .settings-dialog {
-  position: relative;
-  z-index: 1;
-  width: min(840px, 96%);
+  padding: 0;
+  color: var(--ink);
+  width: 840px;
+  max-width: calc(100vw - 48px);
   height: min(640px, 90vh);
   max-height: min(640px, 90vh);
   border-radius: 16px;
@@ -3421,9 +3408,12 @@ button {
   border: var(--border);
   box-shadow: 0 25px 50px -12px rgba(var(--ink-black-rgb), 0.25);
   animation: fade-in-scale 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+.settings-dialog[open] {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
 }
 
 .settings-dialog__header {
@@ -8082,7 +8072,6 @@ body {
   }
 
   .settings-dialog {
-    width: min(840px, 100%);
     height: calc(100vh - 24px);
     max-height: calc(100vh - 24px);
   }
