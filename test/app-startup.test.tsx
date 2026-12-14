@@ -4,7 +4,7 @@ import type { DateSelectArg, EventInput } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import React from "react";
 import App from "../src/renderer/src/app";
 import useUiStore from "../src/renderer/src/store";
@@ -1345,6 +1345,42 @@ describe("app startup", () => {
       restoreCalendarApi();
       restoreResizeObserver();
     }
+  });
+
+  it("opens settings modally and returns focus to the sidebar on close and cancel", async () => {
+    expect.hasAssertions();
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    onTestFinished(() => {
+      showModal.mockRestore();
+      restoreResizeObserver();
+      restoreCalendarApi();
+    });
+    installResizeObserverMock();
+    const api = createSignedInCalendarApiMock();
+    vi.mocked(api.settings.get).mockResolvedValue({
+      ...createDefaultSettings(),
+      language: "en",
+      spellcheckOnboardingSeen: true,
+      visibleCalendarIds: ["calendar-1"],
+    });
+    installCalendarApi(api);
+    renderApp();
+
+    const opener = await screen.findByRole("button", { name: "Settings" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = screen.getByRole("dialog", { name: "Settings" });
+    expect(showModal.mock.contexts).toContain(dialog);
+    const close = within(dialog).getByRole("button", { name: "Close" });
+    expect(document.activeElement).toBe(close);
+    fireEvent.click(close);
+    expect(document.activeElement).toBe(opener);
+
+    fireEvent.click(opener);
+    const reopened = screen.getByRole("dialog", { name: "Settings" });
+    fireEvent(reopened, new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 
   it("rolls back a failed spelling save and exposes the error in settings", async () => {
