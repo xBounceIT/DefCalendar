@@ -3072,6 +3072,56 @@ describe("event editor dialog", () => {
     expect(screen.getByText("Open from Outlook")).toBeInTheDocument();
   });
 
+  it("shows the disabled reminder status immediately and saves without a lead time", () => {
+    expect.hasAssertions();
+    const { onSave } = renderDialog({
+      state: { event: createEvent({ reminderMinutesBeforeStart: 30 }), mode: "edit" },
+    });
+
+    const trigger = screen.getByRole("button", { name: "30 min" });
+    fireEvent.click(trigger);
+    const toggle = screen.getByRole("checkbox", { name: "Desktop reminder" });
+    fireEvent.click(toggle);
+    expect(trigger).toHaveTextContent(/^Disabled$/);
+    expect(trigger).toHaveAttribute("title", "Disabled");
+
+    fireEvent.click(toggle);
+    expect(trigger).toHaveTextContent(/^30 min$/);
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ isReminderOn: false, reminderMinutesBeforeStart: null }),
+    );
+  });
+
+  it.each([
+    [0, "0 min"],
+    [15, "15 min"],
+    [1440, "1 giorno prima"],
+    [null, "15 min"],
+  ] as const)(
+    "hides a disabled reminder on reopen and restores its lead time (%s) when enabled",
+    (reminderMinutesBeforeStart, label) => {
+      expect.hasAssertions();
+      const event = createEvent({ isReminderOn: false, reminderMinutesBeforeStart });
+      const { onSave } = renderDialog({ state: { event, mode: "edit" } }, "it");
+
+      const trigger = screen.getByRole("button", { name: "Disattivato" });
+      expect(trigger).toHaveAttribute("title", "Disattivato");
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole("checkbox", { name: "Promemoria desktop" }));
+      expect(trigger).toHaveTextContent(label);
+      expect(trigger).toHaveAttribute("title", label);
+      fireEvent.click(screen.getByRole("button", { name: "Salva modifiche" }));
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          isReminderOn: true,
+          reminderMinutesBeforeStart: reminderMinutesBeforeStart ?? 15,
+        }),
+      );
+    },
+  );
+
   it("shows and preserves a zero-minute reminder", async () => {
     const { onSave } = renderDialog();
 

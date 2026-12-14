@@ -242,6 +242,7 @@
     "openInGoogleMaps": "Open in Google Maps",
     "locationTooLongForMaps": "Location is too long for Google Maps",
     "desktopReminder": "Desktop reminder",
+    "reminderDisabled": "Disabled",
     "reminderMinutes": "Reminder minutes",
     "reminderOneDay": "Tomorrow",
     "notes": "Notes",
