@@ -243,6 +243,7 @@
     "locationTooLongForMaps": "Location is too long for Google Maps",
     "desktopReminder": "Desktop reminder",
     "reminderMinutes": "Reminder minutes",
+    "reminderOneDay": "Tomorrow",
     "notes": "Notes",
     "calendar": "Calendar",
     "createEvent": "Create Event",

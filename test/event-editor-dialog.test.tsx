@@ -21,6 +21,7 @@ import EventEditorDialog from "../src/renderer/src/components/event-editor-dialo
 import SchedulingAssistant from "../src/renderer/src/components/scheduling-assistant";
 import useAttendeeAvailability from "../src/renderer/src/hooks/use-attendee-availability";
 import enTranslations from "../src/renderer/src/i18n/locales/en.json";
+import { createTestI18n } from "./setup-i18n";
 import type { EditorState } from "../src/renderer/src/event-editor-state";
 import type { AttendeeAvailabilityArgs } from "../src/shared/attendee-availability";
 import type {
@@ -145,14 +146,11 @@ function createAttachment(overrides: Partial<EventAttachment> = {}): EventAttach
   };
 }
 
-function renderDialog(props?: Partial<React.ComponentProps<typeof EventEditorDialog>>) {
-  const i18n = createInstance();
-  void i18n.use(initReactI18next).init({
-    resources: { en: { translation: enTranslations } },
-    lng: "en",
-    fallbackLng: "en",
-    interpolation: { escapeValue: false },
-  });
+function renderDialog(
+  props?: Partial<React.ComponentProps<typeof EventEditorDialog>>,
+  language = "en",
+) {
+  const i18n = createTestI18n(language);
 
   const onAddAttachment = props?.onAddAttachment ?? vi.fn().mockResolvedValue([]);
   const onDownloadAttachment = props?.onDownloadAttachment ?? vi.fn().mockResolvedValue(true);
@@ -3089,6 +3087,24 @@ describe("event editor dialog", () => {
       }),
     );
   }, 10_000);
+
+  it("shows one day before in Italian and saves a 1440-minute reminder", async () => {
+    expect.hasAssertions();
+    const { onSave } = renderDialog({}, "it");
+
+    fireEvent.click(await screen.findByRole("button", { name: "0 min" }));
+    expect(screen.queryByRole("button", { name: "Domani" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "1 giorno prima" }));
+    expect(screen.getByRole("button", { name: "1 giorno prima" })).toHaveAttribute(
+      "title",
+      "1 giorno prima",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Salva modifiche" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ isReminderOn: true, reminderMinutesBeforeStart: 1440 }),
+    );
+  });
 
   it("allows selecting next-day midnight end time for late-night starts", () => {
     const { container, onSave } = renderDialog({

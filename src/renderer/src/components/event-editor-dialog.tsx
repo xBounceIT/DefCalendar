@@ -1316,6 +1316,7 @@ function EventToolbar({
     };
   }, [isForwardPopupOpen, openDropdown]);
 
+  const oneDayReminder = { value: "1440", label: t("eventEditor.reminderOneDay") };
   const reminderOptions = [
     { value: "0", label: t("reminder.zeroMinutes") },
     { value: "5", label: t("reminder.snooze5min") },
@@ -1324,7 +1325,7 @@ function EventToolbar({
     { value: "30", label: t("reminder.snooze30min") },
     { value: "60", label: t("reminder.snooze1hour") },
     { value: "120", label: t("reminder.snooze2hours") },
-    { value: "1440", label: t("reminder.snoozeTomorrow") },
+    oneDayReminder,
   ];
 
   const showAsOptions = [
@@ -1348,6 +1349,9 @@ function EventToolbar({
   };
 
   const getReminderLabel = () => {
+    if (form.reminderMinutesBeforeStart === oneDayReminder.value) {
+      return oneDayReminder.label;
+    }
     const minutes = Number(form.reminderMinutesBeforeStart);
     if (minutes === 0) {
       return t("reminder.zeroMinutes");
