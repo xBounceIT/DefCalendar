@@ -169,6 +169,55 @@ describe("eventSearchDialog query lifecycle", () => {
     expect(args.sort).toBe("recent");
   });
 
+  it.each(["Enter", "click"])("only selects results for the latest query by %s", async (action) => {
+    expect.hasAssertions();
+    const teams = createEvent({ subject: "Teams" });
+    const webex = createEvent({ id: "event-2", subject: "Webex" });
+    searchMock.mockResolvedValueOnce([teams]).mockResolvedValueOnce([webex]);
+    const { onSelect } = renderDialog();
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "Teams" } });
+    const previous = await screen.findByRole("option", { name: /Teams/ });
+
+    function select(option: HTMLElement) {
+      if (action === "Enter") {
+        fireEvent.keyDown(input, { key: "Enter" });
+      } else {
+        fireEvent.click(option);
+      }
+    }
+
+    fireEvent.change(input, { target: { value: "Web" } });
+    fireEvent.change(input, { target: { value: "Webex" } });
+    select(previous);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+    expect(screen.getByText("Searching…")).toBeInTheDocument();
+
+    const current = await screen.findByRole("option", { name: /Webex/ });
+    expect(searchMock.mock.calls.map(([args]) => args.query)).toStrictEqual(["Teams", "Webex"]);
+    select(current);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(webex);
+  });
+
+  it("drops the highlighted option when the search is cleared during debounce", async () => {
+    expect.hasAssertions();
+    searchMock.mockResolvedValue([createEvent()]);
+    const { onSelect } = renderDialog();
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "stand" } });
+    await screen.findByRole("option");
+
+    fireEvent.change(input, { target: { value: "demo" } });
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    expect(screen.getByText("Type at least 2 characters")).toBeInTheDocument();
+  });
+
   it("changes sort only after choosing an option from the popup", async () => {
     expect.hasAssertions();
     renderDialog();

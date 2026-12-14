@@ -122,6 +122,8 @@ function EventSearchDialog({
   const trimmedQuery = inputValue.trim();
   const isQueryEligible = trimmedQuery.length >= MIN_QUERY_LENGTH;
   const hasVisibleCalendars = visibleCalendarIds.length > 0;
+  const isPopupOpen = isOpen && hasVisibleCalendars && isQueryEligible;
+  const canSearch = isPopupOpen && trimmedQuery === debouncedQuery;
 
   useEffect(() => {
     if (!isOpen) {
@@ -192,7 +194,7 @@ function EventSearchDialog({
   }, [isQueryEligible, trimmedQuery]);
 
   const searchQuery = useQuery({
-    enabled: isOpen && debouncedQuery.length >= MIN_QUERY_LENGTH,
+    enabled: canSearch,
     queryFn: () =>
       globalThis.calendarApi.events.search({
         calendarIds: sortedCalendarIds,
@@ -204,7 +206,7 @@ function EventSearchDialog({
     staleTime: 30_000,
   });
 
-  const results = searchQuery.data ?? [];
+  const results = canSearch ? (searchQuery.data ?? []) : [];
 
   useEffect(() => {
     setActiveIndex(0);
@@ -275,7 +277,7 @@ function EventSearchDialog({
     body = <div className="event-search-dialog__empty">{t("eventSearch.noVisibleCalendars")}</div>;
   } else if (!isQueryEligible) {
     body = <div className="event-search-dialog__empty">{t("eventSearch.hint")}</div>;
-  } else if (searchQuery.isLoading || (searchQuery.isFetching && results.length === 0)) {
+  } else if (!canSearch || (searchQuery.isFetching && results.length === 0)) {
     body = <div className="event-search-dialog__empty">{t("eventSearch.loading")}</div>;
   } else if (results.length === 0) {
     body = <div className="event-search-dialog__empty">{t("eventSearch.noResults")}</div>;
@@ -355,7 +357,6 @@ function EventSearchDialog({
   }
 
   const activeResultId = results[activeIndex] ? getResultId(activeIndex) : undefined;
-  const isPopupOpen = hasVisibleCalendars && isQueryEligible;
 
   return (
     <div className="dialog-scrim" role="presentation">
