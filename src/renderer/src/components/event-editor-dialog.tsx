@@ -238,6 +238,17 @@ function EventEditorDialog(props: EventEditorDialogProps) {
     resource: "",
   });
   const assistantTriggerRef = useRef<HTMLButtonElement>(null);
+  const subjectRef = useRef<HTMLInputElement>(null);
+  const discardDialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const showEditor = React.useCallback((dialog: HTMLDialogElement | null) => {
+    if (!dialog) {
+      return;
+    }
+    dialog.showModal();
+    subjectRef.current?.focus();
+    return () => dialog.close();
+  }, []);
   const sidebarId = useId();
   const availabilityCalendar = props.calendars.find((calendar) => calendar.id === form?.calendarId);
   const availabilityAccount = props.accounts.find(
@@ -516,22 +527,36 @@ function EventEditorDialog(props: EventEditorDialogProps) {
       setAttachmentsBusy(false);
     }
   }
+
+  function requestDismiss(): void {
+    if (!isEdit && isDirty) {
+      discardDialogRef.current?.showModal();
+      return;
+    }
+    props.onDismiss();
+  }
+
   return (
-    <div className="slide-panel-backdrop">
+    <dialog
+      aria-labelledby={titleId}
+      className="slide-panel-backdrop"
+      closedby="none"
+      ref={showEditor}
+    >
       <button
-        aria-label="Close"
+        aria-hidden="true"
         className="slide-panel-backdrop__dismiss"
-        onClick={props.onDismiss}
+        onClick={requestDismiss}
+        onMouseDown={(event) => event.preventDefault()}
+        tabIndex={-1}
         type="button"
       />
       <section
-        aria-modal="true"
         className={`slide-panel${isEdit ? "" : " slide-panel--planning"}${assistantDate ? " slide-panel--assistant" : ""}`}
-        role="dialog"
       >
         <header className="slide-panel__header">
           <div className="slide-panel__header-title">
-            <h3>
+            <h3 id={titleId}>
               {assistantDate
                 ? t("eventEditor.assistant.title")
                 : isEdit
@@ -554,7 +579,7 @@ function EventEditorDialog(props: EventEditorDialogProps) {
             )}
             <button
               className="icon-button"
-              onClick={props.onDismiss}
+              onClick={requestDismiss}
               type="button"
               aria-label={t("common.close")}
             >
@@ -706,6 +731,7 @@ function EventEditorDialog(props: EventEditorDialogProps) {
                       onChange={(event) => updateForm(setForm, { subject: event.target.value })}
                       placeholder={t("eventEditor.subject")}
                       readOnly={readOnlyForAttendee}
+                      ref={subjectRef}
                       spellCheck
                       type="text"
                       value={form.subject}
@@ -921,7 +947,7 @@ function EventEditorDialog(props: EventEditorDialogProps) {
               <footer className="slide-panel__footer">
                 <div className="slide-panel__footer-left" />
                 <div className="slide-panel__footer-right">
-                  <button className="ghost-button" onClick={props.onDismiss} type="button">
+                  <button className="ghost-button" onClick={requestDismiss} type="button">
                     {t("common.cancel")}
                   </button>
                   {!readOnlyForAttendee && (
@@ -1035,7 +1061,35 @@ function EventEditorDialog(props: EventEditorDialogProps) {
           </>
         )}
       </section>
-    </div>
+      {!isEdit && (
+        <dialog
+          aria-labelledby={`${titleId}-discard`}
+          className="dialog-card discard-draft"
+          ref={discardDialogRef}
+        >
+          <h3 id={`${titleId}-discard`}>{t("eventEditor.discardDraftQuestion")}</h3>
+          <div className="dialog-footer">
+            <button
+              className="primary-button"
+              onClick={() => discardDialogRef.current?.close()}
+              type="button"
+            >
+              {t("eventEditor.keepEditing")}
+            </button>
+            <button
+              className="ghost-button ghost-button--danger"
+              onClick={() => {
+                discardDialogRef.current?.close();
+                props.onDismiss();
+              }}
+              type="button"
+            >
+              {t("eventEditor.discardDraft")}
+            </button>
+          </div>
+        </dialog>
+      )}
+    </dialog>
   );
 }
 

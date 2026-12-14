@@ -249,6 +249,62 @@ function createMeetingState(
   };
 }
 
+describe("event editor focus and dismissal", () => {
+  it("opens the editor modally and focuses the subject only on entry", () => {
+    expect.hasAssertions();
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    onTestFinished(() => showModal.mockRestore());
+    const { rerenderDialog } = renderDialog({ state: createMeetingState() });
+    const dialog = screen.getByRole("dialog", { name: "Create event" });
+    expect(screen.getByPlaceholderText("Subject")).toHaveFocus();
+
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    rerenderDialog({ categoriesLoading: true });
+    expect(showModal).toHaveBeenCalledOnce();
+    expect(cancel).toHaveFocus();
+    expect(dialog).toHaveAttribute("closedby", "none");
+
+    rerenderDialog({ state: null });
+    expect(dialog).not.toHaveAttribute("open");
+  });
+
+  it("keeps the dismiss backdrop out of keyboard and mouse focus", () => {
+    expect.hasAssertions();
+    const { container } = renderDialog({ state: createMeetingState() });
+    const backdrop = container.querySelector<HTMLButtonElement>(".slide-panel-backdrop__dismiss")!;
+    expect(backdrop.tabIndex).toBe(-1);
+    expect(fireEvent.mouseDown(backdrop)).toBe(false);
+  });
+
+  it("keeps a modified new draft until its dismissal is confirmed", () => {
+    expect.hasAssertions();
+    const onDismiss = vi.fn();
+    renderDialog({ state: createMeetingState(), onDismiss });
+    const subject = screen.getByPlaceholderText("Subject");
+    fireEvent.change(subject, { target: { value: "Riunione di lunedì" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const prompt = screen.getByRole("dialog", { name: "Discard this draft?" });
+    expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.click(within(prompt).getByRole("button", { name: "Keep editing" }));
+    expect(prompt).not.toHaveAttribute("open");
+    expect(subject).toHaveValue("Riunione di lunedì");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+    expect(prompt).not.toHaveAttribute("open");
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it("dismisses a new event without prompting when the draft is unchanged", () => {
+    expect.hasAssertions();
+    const onDismiss = vi.fn();
+    renderDialog({ state: createMeetingState(), onDismiss });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+});
+
 describe("detailed scheduling assistant", () => {
   function setup(overrides: Parameters<typeof renderDialog>[0] = {}, open = true) {
     const load = vi.fn().mockImplementation(async (args: AttendeeAvailabilityArgs) =>

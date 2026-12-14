@@ -783,11 +783,14 @@ describe("settings dialog", () => {
       await screen.findByRole("button", { name: "Remove DefCalendar from dictionary" }),
     );
     expect(calendarApi.spellcheck.removeWord).toHaveBeenCalledWith("DefCalendar");
-    fireEvent.click(screen.getByRole("button", { name: "Show introduction" }));
+    const opener = screen.getByRole("button", { name: "Show introduction" });
+    opener.focus();
+    fireEvent.click(opener);
     expect(screen.getByRole("dialog", { name: "Spelling suggestions are here" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
-    await screen.findByRole("button", { name: "Show introduction" });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(screen.queryByRole("dialog", { name: "Spelling suggestions are here" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Settings" })).toHaveAttribute("open");
   });
   it.each([true, false])(
     "enables download only when checking finds an update: %s",

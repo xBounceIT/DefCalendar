@@ -137,6 +137,45 @@ describe("calendar title selection", () => {
     },
   );
 
+  describe.each(["timeGridWeek", "timeGridDay"] as const)(
+    "%s keyboard activation",
+    (activeView) => {
+      it.each([
+        ["Join meeting", "Enter"],
+        ["Join meeting", " "],
+        ["Copy event", "Enter"],
+        ["Copy event", " "],
+      ])("lets %s handle %j with a single native click", (label, key) => {
+        expect.hasAssertions();
+        const { onEventClick, onEventCopy, onJoinMeeting } = renderBoard(activeView, {
+          joinUrl: "https://meet.example.invalid/meeting",
+        });
+        const button = screen.getByLabelText(label, { selector: "button" });
+        button.focus();
+
+        expect(fireEvent.keyDown(button, { key })).toBe(true);
+        expect(fireEvent.keyUp(button, { key })).toBe(true);
+        fireEvent.click(button);
+
+        expect(onEventClick).not.toHaveBeenCalled();
+        expect(onEventCopy).toHaveBeenCalledTimes(label === "Copy event" ? 1 : 0);
+        expect(onJoinMeeting).toHaveBeenCalledTimes(label === "Join meeting" ? 1 : 0);
+      });
+
+      it.each(["Enter", " "])("opens the focused event once with %j", (key) => {
+        expect.hasAssertions();
+        const { container, onEventClick, onEventCopy } = renderBoard(activeView);
+        const event = container.querySelector<HTMLElement>(".fc-event")!;
+        event.focus();
+        fireEvent.keyDown(event, { key });
+        fireEvent.keyUp(event, { key });
+
+        expect(onEventClick).toHaveBeenCalledExactlyOnceWith("work", "event-1");
+        expect(onEventCopy).not.toHaveBeenCalled();
+      });
+    },
+  );
+
   it("keeps dragging available outside the title", () => {
     expect.hasAssertions();
     const { container } = renderBoard("timeGridWeek");

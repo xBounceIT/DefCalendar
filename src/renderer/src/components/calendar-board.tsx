@@ -349,6 +349,12 @@ function EmptyState() {
   );
 }
 
+function stopActivationKeyPropagation(event: React.KeyboardEvent<HTMLButtonElement>): void {
+  if (event.key === "Enter" || event.key === " ") {
+    event.stopPropagation();
+  }
+}
+
 interface EventCopyButtonProps {
   calendarId: string;
   eventId: string;
@@ -393,6 +399,7 @@ function EventCopyButton({ calendarId, eventId, onCopy }: EventCopyButtonProps) 
           recentlyCopied ? " calendar-event-content__copy-btn--copied" : ""
         }`}
         onClick={handleClick}
+        onKeyDown={stopActivationKeyPropagation}
         onMouseDown={(event) => event.stopPropagation()}
         type="button"
       >
@@ -562,6 +569,7 @@ function CalendarSurface({
                 event.stopPropagation();
                 onJoinMeeting(eventData);
               }}
+              onKeyDown={stopActivationKeyPropagation}
               onMouseDownCapture={(event) => event.stopPropagation()}
               type="button"
             >
