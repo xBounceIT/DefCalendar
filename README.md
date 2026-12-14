@@ -26,6 +26,8 @@ Desktop calendar app for Microsoft 365 Exchange Online built with Electron.
 
 ## Local Setup
 
+For development and packaging, use the latest Node.js 22.x patch (minimum 22.22.2) and run `npm ci` from the repository root. The supported Node.js versions are listed in `package.json` under `engines.node`. The installed app includes its own runtime.
+
 1. Register a Microsoft Entra application for DefCalendar.
 2. Point `src/main/auth/app-registration.ts` at your public-client app registration, or use `MSAL_CLIENT_ID` only as a development override.
 3. Configure the app for accounts in any organizational directory.
