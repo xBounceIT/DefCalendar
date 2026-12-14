@@ -1759,6 +1759,49 @@ describe("app startup", () => {
     },
   );
 
+  it("keeps a new draft when the calendar activates another event behind the editor", async () => {
+    expect.hasAssertions();
+    onTestFinished(() => {
+      restoreCalendarApi();
+      restoreResizeObserver();
+    });
+    installResizeObserverMock();
+    const api = createSignedInCalendarApiMock();
+    const event = createCalendarEvent();
+    vi.mocked(api.events.list).mockResolvedValue([event]);
+    vi.mocked(api.settings.get).mockResolvedValue({
+      ...createDefaultSettings(),
+      spellcheckOnboardingSeen: true,
+      visibleCalendarIds: [event.calendarId],
+    });
+    installCalendarApi(api);
+    renderApp();
+
+    const calendar = await screen.findByTestId("mock-calendar");
+    await waitFor(() => expect(capturedCalendarProps?.events).toHaveLength(1));
+    const events = capturedCalendarProps?.events as EventInput[];
+    const activateEvent = () => {
+      const eventClick = capturedCalendarProps?.eventClick as (info: {
+        el: HTMLElement;
+        event: EventInput;
+      }) => void;
+      act(() => eventClick({ el: calendar, event: events[0] }));
+    };
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
+    const subject = await screen.findByPlaceholderText("Subject");
+    fireEvent.change(subject, { target: { value: "Unsaved draft" } });
+
+    activateEvent();
+    expect(screen.getByDisplayValue("Unsaved draft")).toBe(subject);
+    expect(api.events.create).not.toHaveBeenCalled();
+    expect(api.events.update).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+    activateEvent();
+    await expect(screen.findByDisplayValue(event.subject)).resolves.not.toBeNull();
+  });
+
   it("defers pending invitations while a native notification opens the event editor", async () => {
     expect.hasAssertions();
     try {

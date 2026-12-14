@@ -749,6 +749,10 @@ function CalendarApp({ calendarApi }: { calendarApi: CalendarApi }) {
   }
 
   function handleEventClick(calendarId: string, eventId: string): void {
+    if (editorState) {
+      return;
+    }
+
     const eventData = eventLookup.get(`${calendarId}:${eventId}`);
     if (!eventData) {
       return;

@@ -4542,16 +4542,41 @@ button {
 
 /* ── Event Editor Modal (centered Teams-style) ── */
 
-.slide-panel-backdrop {
+.slide-panel-backdrop[open] {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
   background: rgba(var(--ink-black-rgb), 0.5);
-  z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
   animation: fade-in 200ms ease-out;
+}
+
+.slide-panel-backdrop::backdrop {
+  background: transparent;
+}
+
+.discard-draft {
+  position: fixed;
+  width: fit-content;
+  padding: 24px;
+  color: var(--ink);
+}
+
+.discard-draft h3 {
+  margin: 0 0 20px;
+}
+
+.discard-draft::backdrop {
+  background: rgba(var(--ink-black-rgb), 0.4);
 }
 
 .slide-panel-backdrop__dismiss {
@@ -8058,7 +8083,7 @@ body {
     max-height: calc(100vh - 24px);
   }
 
-  .slide-panel-backdrop {
+  .slide-panel-backdrop[open] {
     padding: 12px;
   }
 
