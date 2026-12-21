@@ -133,7 +133,7 @@
     "oxlint": "^1.62.0",
     "picomatch": "file:vendor/npm/picomatch",
     "typescript": "^6.0.3",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "vitest": "^4.1.12"
   },
   "overrides": {
@@ -171,6 +171,12 @@
     "source-map-js": "^1.2.2",
     "oxfmt": {
       "tinypool": "^2.1.2"
+    },
+    "app-builder-lib": {
+      "semver@7": "^7.8.6"
+    },
+    "electron-updater": {
+      "semver@7": "^7.8.6"
     }
   }
 }
