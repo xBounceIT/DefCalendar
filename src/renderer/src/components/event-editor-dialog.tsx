@@ -46,6 +46,7 @@ import { formatHeaderDate, formatLocalizedDate } from "../date-formatting";
 import { toCalendarOverlapTarget } from "../event-overlap";
 import { MeetingIcon, TeamsIcon } from "./meeting-icon";
 import DatePicker from "./date-picker";
+import AcceptScopeButtons from "./accept-scope-buttons";
 import OverlapWarning from "./overlap-warning";
 import SafeHtmlBody from "./safe-html-body";
 import ContactAvatar from "./contact-avatar";
@@ -2557,7 +2558,14 @@ function getEventIdentity(event: CalendarEvent | null): string {
     return "";
   }
 
-  return `${event.calendarId}:${event.id}:${event.start}:${event.end}`;
+  return JSON.stringify([
+    event.calendarId,
+    event.id,
+    event.start,
+    event.end,
+    event.seriesMasterId,
+    event.cancelled,
+  ]);
 }
 
 function AttendeesSidebar({
@@ -2601,7 +2609,9 @@ function AttendeesSidebar({
     declined: false,
     pending: true,
   });
-  const [openResponseMenu, setOpenResponseMenu] = useState<"decline" | "other" | null>(null);
+  const [openResponseMenu, setOpenResponseMenu] = useState<
+    "accept" | "silentAccept" | "decline" | "other" | null
+  >(null);
   const [overlapConflicts, setOverlapConflicts] = useState<CalendarEvent[]>([]);
   const [overlapError, setOverlapError] = useState<null | string>(null);
   const [pendingResponse, setPendingResponse] = useState<PendingEventResponse | null>(null);
@@ -2727,6 +2737,7 @@ function AttendeesSidebar({
 
   const displayOrganizer = event?.organizer ?? organizer;
   const isRecurringAttendeeEvent = Boolean(event?.seriesMasterId);
+  const choosingAcceptScope = openResponseMenu === "accept" || openResponseMenu === "silentAccept";
   const showResponseActions = Boolean(event && !event.isOrganizer && !event.cancelled);
   const advancedResponseOptions: {
     action: EventResponseAction;
@@ -2784,23 +2795,25 @@ function AttendeesSidebar({
     action: EventResponseAction,
     shouldSendResponse: boolean,
     comment: string,
-    targetEventId?: string,
+    scope?: "single" | "series",
   ) => {
     if (!event) {
       return;
     }
 
-    const nextTargetEventId =
-      targetEventId ??
-      (action === "accept" && isRecurringAttendeeEvent
-        ? (event.seriesMasterId ?? undefined)
-        : undefined);
+    if (action === "accept" && event.seriesMasterId && !scope) {
+      clearOverlapWarning();
+      const menu = shouldSendResponse ? "accept" : "silentAccept";
+      setOpenResponseMenu((current) => (current === menu ? null : menu));
+      return;
+    }
+    setOpenResponseMenu(null);
     const request = {
       action,
       comment: shouldSendResponse ? comment : "",
       event,
       sendResponse: shouldSendResponse,
-      targetEventId: nextTargetEventId,
+      targetEventId: scope === "series" ? (event.seriesMasterId ?? undefined) : undefined,
     };
 
     if (action !== "accept") {
@@ -2814,7 +2827,10 @@ function AttendeesSidebar({
     setPendingResponse(null);
     const requestEventIdentity = eventIdentity;
     try {
-      const conflicts = await onFindAcceptConflicts(toCalendarOverlapTarget(event, { syncWindow }));
+      const target = scope === "single" ? { ...event, seriesMasterId: null } : event;
+      const conflicts = await onFindAcceptConflicts(
+        toCalendarOverlapTarget(target, { syncWindow }),
+      );
       if (eventIdentityRef.current !== requestEventIdentity) {
         return;
       }
@@ -2886,7 +2902,8 @@ function AttendeesSidebar({
             )}
             <div className="attendees-sidebar__response-actions">
               <button
-                className="attendees-sidebar__response-button attendees-sidebar__response-button--accept"
+                aria-expanded={isRecurringAttendeeEvent ? choosingAcceptScope : undefined}
+                className={`attendees-sidebar__response-button attendees-sidebar__response-button--accept ${choosingAcceptScope ? "attendees-sidebar__response-button--open" : ""}`}
                 disabled={responseBusy}
                 onClick={() => {
                   void submitResponse("accept", true, "");
@@ -2895,6 +2912,11 @@ function AttendeesSidebar({
               >
                 <CheckIcon />
                 <span>{t("eventEditor.responseActions.accept")}</span>
+                {isRecurringAttendeeEvent && (
+                  <ChevronDownIcon
+                    className={`attendees-sidebar__response-arrow ${choosingAcceptScope ? "expanded" : ""}`}
+                  />
+                )}
               </button>
               <button
                 aria-expanded={
@@ -2935,6 +2957,22 @@ function AttendeesSidebar({
                 />
               </button>
             </div>
+            {choosingAcceptScope && (
+              <div className="attendees-sidebar__response-popup">
+                <div className="attendees-sidebar__response-popup-actions">
+                  {openResponseMenu === "silentAccept" && (
+                    <span>{t("eventEditor.responseActions.acceptWithoutResponse")}</span>
+                  )}
+                  <AcceptScopeButtons
+                    className="attendees-sidebar__response-popup-button"
+                    disabled={responseBusy}
+                    onSelect={(scope) =>
+                      void submitResponse("accept", openResponseMenu === "accept", "", scope)
+                    }
+                  />
+                </div>
+              </div>
+            )}
             {openResponseMenu === "decline" && (
               <div className="attendees-sidebar__response-popup">
                 <div className="attendees-sidebar__response-popup-actions">

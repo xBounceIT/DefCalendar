@@ -1956,6 +1956,7 @@ describe("app startup", () => {
       await expect(screen.findByDisplayValue("Recurring invite")).resolves.not.toBeNull();
 
       fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+      fireEvent.click(screen.getByRole("button", { name: "Accept entire series" }));
 
       await expect(screen.findByText("Earlier conflict")).resolves.not.toBeNull();
       const overlapCall = listEventsMock.mock.calls.find(([args]) => {

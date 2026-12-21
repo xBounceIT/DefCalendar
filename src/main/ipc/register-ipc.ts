@@ -694,7 +694,7 @@ function registerIpc(dependencies: RegisterIpcDependencies): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.syncGetStatus, async (event) => {
-    validateMainSender(event);
+    validateInviteSender(event);
     return syncStatusSchema.parse(dependencies.sync.getStatus());
   });
 

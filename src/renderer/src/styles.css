@@ -8297,6 +8297,25 @@ body {
   color: var(--ink-muted);
 }
 
+.new-event-popup__series {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.new-event-popup__dates {
+  align-self: flex-start;
+  max-width: 100%;
+  margin: 3px 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
 .new-event-popup__item-actions {
   display: flex;
   gap: 6px;

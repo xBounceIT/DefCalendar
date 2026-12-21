@@ -17,6 +17,7 @@ import buildEventReferenceKey from "@shared/event-reference";
 type Listener = (items: NewEventNotificationItem[]) => void;
 
 interface NotificationStore {
+  getEvent?(calendarId: string, eventId: string): CalendarEvent | null;
   listPendingInvites(): NewEventNotificationItem[];
   savePendingInvites(items: NewEventNotificationItem[]): void;
   runInTransaction?(operation: () => void): void;
@@ -173,13 +174,24 @@ class NewEventNotificationService {
 
   private readItems(): NewEventNotificationItem[] {
     const items = this.store?.listPendingInvites() ?? [];
-    if (items.every((item) => item.revision !== undefined)) {
-      return items;
+    const versioned = items.map((item) => {
+      if (item.revision !== undefined && item.seriesMasterId !== undefined) {
+        return item;
+      }
+      const cached =
+        item.seriesMasterId === undefined
+          ? this.store?.getEvent?.(item.calendarId, item.eventId)
+          : null;
+      return newEventNotificationItemSchema.parse({
+        ...item,
+        seriesMasterId: item.seriesMasterId ?? cached?.seriesMasterId ?? null,
+        isException: item.isException ?? cached?.type === "exception",
+        revision: item.revision ?? randomUUID(),
+      });
+    });
+    if (versioned.some((item, index) => item !== items[index])) {
+      this.store?.savePendingInvites(versioned);
     }
-    const versioned = items.map((item) =>
-      newEventNotificationItemSchema.parse({ ...item, revision: item.revision ?? randomUUID() }),
-    );
-    this.store?.savePendingInvites(versioned);
     return versioned;
   }
 
@@ -275,6 +287,7 @@ class NewEventNotificationService {
 
 function hasMeetingChanges(previous: CalendarEvent, event: CalendarEvent): boolean {
   return (
+    (previous.seriesMasterId ?? null) !== (event.seriesMasterId ?? null) ||
     previous.subject !== event.subject ||
     previous.start !== event.start ||
     previous.end !== event.end ||
@@ -303,6 +316,8 @@ function toNotificationItem(event: CalendarEvent): NewEventNotificationItem {
     end: event.end,
     eventId: event.id,
     isAllDay: event.isAllDay,
+    isException: event.type === "exception",
+    seriesMasterId: event.seriesMasterId ?? null,
     location: event.location,
     onlineMeetingJoinUrl: event.onlineMeeting?.joinUrl ?? null,
     organizerEmail: event.organizer?.email ?? null,

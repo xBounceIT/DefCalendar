@@ -339,6 +339,8 @@
       "teams": "Teams"
     },
     "responseActions": {
+      "acceptSeries": "Accetta tutta la serie",
+      "acceptCurrent": "Accetta solo questa occorrenza",
       "accept": "Accetta",
       "acceptWithoutResponse": "Accetta senza inviare",
       "declineCurrent": "Rifiuta solo questa",
@@ -581,6 +583,9 @@
     "remindLater": "Ricordamelo più tardi"
   },
   "newEventPopup": {
+    "recurring": "Serie ricorrente",
+    "exception": "Occorrenza modificata",
+    "pendingDates": "{{count}} date in attesa",
     "title": "Inviti da gestire",
     "pendingButton": "In attesa",
     "keepPending": "Chiudere questa finestra mantiene gli elementi in attesa e il badge.",

@@ -687,6 +687,94 @@ describe("new event popup", () => {
     expect(dialog).toHaveFocus();
   });
 
+  it("groups ordinary dates by calendar and master and accepts just the selected date", async () => {
+    expect.hasAssertions();
+    const first = createNotificationItem({ seriesMasterId: "master-1", revision: "v1" });
+    const second = {
+      ...first,
+      eventId: "event-2",
+      revision: "v2",
+      start: "2026-04-06T09:00:00.000Z",
+      end: "2026-04-06T10:00:00.000Z",
+    };
+    const api = installCalendarApi([
+      second,
+      first,
+      { ...first, calendarId: "calendar-2" },
+      { ...first, eventId: "different", seriesMasterId: "master-2" },
+      { ...first, eventId: "moved", isException: true },
+      { ...first, eventId: "changed", kind: "updated" },
+      { ...first, eventId: "cancelled", kind: "cancelled" },
+      createNotificationItem({ eventId: "unrelated" }),
+    ]);
+    const { onFindAcceptConflicts } = renderPopup({ showAll: true });
+    const select = await screen.findByRole("combobox");
+    expect(select).toHaveValue(first.eventId);
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    expect(screen.getAllByRole("listitem")).toHaveLength(7);
+    fireEvent.click(screen.getAllByRole("button", { name: "Accept" })[0]);
+    fireEvent.change(select, { target: { value: second.eventId } });
+    expect(screen.queryByText("Accept entire series")).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Accept" })[0]);
+    fireEvent.click(screen.getByText("Accept this occurrence only"));
+    await waitFor(() =>
+      expect(api.events.respond).toHaveBeenCalledExactlyOnceWith({
+        action: "accept",
+        calendarId: second.calendarId,
+        eventId: second.eventId,
+        notificationRevision: "v2",
+        comment: "",
+        sendResponse: true,
+      }),
+    );
+    expect(onFindAcceptConflicts).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ eventId: second.eventId, start: second.start, end: second.end }),
+    );
+  });
+
+  it("keeps the occurrence revision and series scope through an overlap confirmation", async () => {
+    expect.hasAssertions();
+    const item = createNotificationItem({
+      seriesMasterId: "master-1",
+      isException: true,
+      revision: "v1",
+    });
+    const api = installCalendarApi([item]);
+    const syncWindow = { lookAheadDays: 15, lookBehindDays: 7 };
+    vi.mocked(api.sync.getStatus).mockResolvedValue({
+      state: "idle",
+      counts: null,
+      lastSyncedAt: null,
+      message: "",
+      syncWindow,
+    });
+    const onFindAcceptConflicts = vi.fn().mockResolvedValue([createCalendarEvent()]);
+    renderPopup({ onFindAcceptConflicts });
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+    expect(onFindAcceptConflicts).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Accept entire series" }));
+    await screen.findByRole("alertdialog");
+    expect(onFindAcceptConflicts).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        eventId: item.eventId,
+        seriesMasterId: "master-1",
+        lookupEnd: expect.any(String),
+      }),
+    );
+    expect(api.events.respond).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Accept anyway" }));
+    await waitFor(() => expect(api.events.respond).toHaveBeenCalledOnce());
+    expect(api.events.respond).toHaveBeenCalledWith({
+      action: "accept",
+      calendarId: item.calendarId,
+      eventId: item.eventId,
+      comment: "",
+      sendResponse: true,
+      targetEventId: "master-1",
+      notificationRevision: "v1",
+    });
+  });
+
   it("warns before accepting overlapping invitations", async () => {
     const item = createNotificationItem();
     const calendarApi = installCalendarApi([item]);

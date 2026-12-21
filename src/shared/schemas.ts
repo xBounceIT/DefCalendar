@@ -446,6 +446,8 @@ const reminderDialogItemSchema = z.object({
 });
 
 const newEventNotificationItemSchema = z.object({
+  seriesMasterId: z.string().nullable().optional(),
+  isException: z.boolean().optional(),
   calendarId: z.string(),
   revision: z.string().min(1).optional(),
   kind: z.enum(["invitation", "updated", "cancelled"]).optional(),

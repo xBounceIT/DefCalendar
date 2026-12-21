@@ -2,6 +2,7 @@ import type { BrowserWindow } from "electron";
 import type MsalAuthService from "@main/auth/msal-auth-service";
 import type { CalendarEvent, EventReferenceArgs, RespondToEventArgs } from "@shared/schemas";
 import type AppDatabase from "@main/db/database";
+import buildEventReferenceKey from "@shared/event-reference";
 import { IPC_CHANNELS } from "@shared/ipc";
 import type GraphCalendarService from "@main/graph/calendar-service";
 import type NewEventNotificationService from "@main/notifications/new-event-notification-service";
@@ -21,12 +22,33 @@ interface EventActionServiceDependencies {
 
 class EventActionService {
   private readonly dependencies: EventActionServiceDependencies;
+  private readonly pendingSeries = new Set<string>();
 
   constructor(dependencies: EventActionServiceDependencies) {
     this.dependencies = dependencies;
   }
 
   async respondToEvent(args: RespondToEventArgs): Promise<void> {
+    if (!args.targetEventId || args.targetEventId === args.eventId) {
+      return this.sendResponse(args, false);
+    }
+
+    const key = buildEventReferenceKey({
+      calendarId: args.calendarId,
+      eventId: args.targetEventId,
+    });
+    if (this.pendingSeries.has(key)) {
+      throw new Error("A response to this series is already in progress.");
+    }
+    this.pendingSeries.add(key);
+    try {
+      await this.sendResponse(args, true);
+    } finally {
+      this.pendingSeries.delete(key);
+    }
+  }
+
+  private async sendResponse(args: RespondToEventArgs, isSeriesTarget: boolean): Promise<void> {
     const homeAccountId = this.resolveCalendarHomeAccountId(args.calendarId);
     const assertSession = this.dependencies.auth.createAccountSessionGuard(homeAccountId);
     const current = this.dependencies.db.getEvent(args.calendarId, args.eventId);
@@ -34,8 +56,13 @@ class EventActionService {
       .getItems()
       .find((item) => item.calendarId === args.calendarId && item.eventId === args.eventId);
     if (
-      args.notificationRevision !== undefined &&
-      notification?.revision !== args.notificationRevision
+      (args.notificationRevision !== undefined &&
+        notification?.revision !== args.notificationRevision) ||
+      (isSeriesTarget &&
+        (!current ||
+          current.cancelled ||
+          current.isOrganizer ||
+          current.seriesMasterId !== args.targetEventId))
     ) {
       throw new Error("The invitation changed. Review the latest update before responding.");
     }
@@ -44,7 +71,6 @@ class EventActionService {
       eventId: args.eventId,
       revision: notification?.revision,
     };
-    const isSeriesTarget = targetsDifferentEvent(args.eventId, args.targetEventId);
     await this.dependencies.graph.respondToEvent(args, homeAccountId);
     assertSession();
     const completed = this.dependencies.newEventNotifications.dismissIfCurrent(reference, () => {
@@ -156,10 +182,6 @@ function replaceStoredEvent(
   if (current && current.id !== nextEvent.id) {
     db.deleteEvent(current.calendarId, current.id);
   }
-}
-
-function targetsDifferentEvent(eventId: string, targetEventId?: string): boolean {
-  return Boolean(targetEventId && targetEventId !== eventId);
 }
 
 export default EventActionService;

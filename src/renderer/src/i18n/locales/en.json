@@ -339,6 +339,8 @@
       "teams": "Teams"
     },
     "responseActions": {
+      "acceptSeries": "Accept entire series",
+      "acceptCurrent": "Accept this occurrence only",
       "accept": "Accept",
       "acceptWithoutResponse": "Accept without sending",
       "declineCurrent": "Deny only current",
@@ -581,6 +583,9 @@
     "remindLater": "Remind me later"
   },
   "newEventPopup": {
+    "recurring": "Recurring series",
+    "exception": "Modified occurrence",
+    "pendingDates": "{{count}} pending dates",
     "title": "Invitations to manage",
     "pendingButton": "Pending invitations",
     "keepPending": "Closing this window keeps these items pending and preserves the badge.",

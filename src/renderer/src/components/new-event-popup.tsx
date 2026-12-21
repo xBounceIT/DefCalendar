@@ -11,7 +11,8 @@ import type {
   UserSettings,
 } from "@shared/schemas";
 import { formatEventTimeRange } from "../date-formatting";
-import type { CalendarOverlapTarget } from "../event-overlap";
+import { toCalendarOverlapTarget, type CalendarOverlapTarget } from "../event-overlap";
+import AcceptScopeButtons from "./accept-scope-buttons";
 import OverlapWarning from "./overlap-warning";
 
 type TimeFormatSetting = UserSettings["timeFormat"];
@@ -34,7 +35,15 @@ interface PendingOverlapPrompt {
 function getItemVersion(item: NewEventNotificationItem): string {
   return (
     item.revision ??
-    JSON.stringify([item.start, item.end, item.isAllDay, item.kind, item.subject, item.location])
+    JSON.stringify([
+      item.start,
+      item.end,
+      item.isAllDay,
+      item.kind,
+      item.subject,
+      item.location,
+      item.seriesMasterId,
+    ])
   );
 }
 
@@ -57,14 +66,24 @@ function CloseIcon() {
   );
 }
 
-function toOverlapTarget(item: NewEventNotificationItem): CalendarOverlapTarget {
-  return {
-    calendarId: item.calendarId,
-    end: item.end,
-    eventId: item.eventId,
-    isAllDay: item.isAllDay,
-    start: item.start,
-  };
+function groupInvitations(items: NewEventNotificationItem[]) {
+  const groups = new Map<string, NewEventNotificationItem[]>();
+  for (const item of items) {
+    const groupKey =
+      item.seriesMasterId && !item.isException && (!item.kind || item.kind === "invitation")
+        ? JSON.stringify(["series", item.calendarId, item.seriesMasterId])
+        : buildEventReferenceKey(item);
+    const group = groups.get(groupKey);
+    if (group) {
+      group.push(item);
+    } else {
+      groups.set(groupKey, [item]);
+    }
+  }
+  for (const group of groups.values()) {
+    group.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  }
+  return groups;
 }
 
 function NewEventPopup({
@@ -82,6 +101,10 @@ function NewEventPopup({
   };
   const queryClient = useQueryClient();
   const [items, setItems] = useState<NewEventNotificationItem[]>([]);
+  const [selectedDates, setSelectedDates] = useState<Record<string, string>>({});
+  const [acceptMenu, setAcceptMenu] = useState<{ eventKey: string; itemVersion: string } | null>(
+    null,
+  );
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [dismissFailed, setDismissFailed] = useState(false);
@@ -110,6 +133,9 @@ function NewEventPopup({
         pendingLookupRef.current = null;
         setCheckingEventKey(null);
       }
+      setAcceptMenu((current) =>
+        current && itemVersions.get(current.eventKey) === current.itemVersion ? current : null,
+      );
       setOverlapPrompt((current) =>
         current && itemVersions.get(current.eventKey) === current.itemVersion ? current : null,
       );
@@ -170,9 +196,24 @@ function NewEventPopup({
     },
   });
 
-  const handleRespond = async (item: NewEventNotificationItem, action: EventResponseAction) => {
+  const handleRespond = async (
+    item: NewEventNotificationItem,
+    action: EventResponseAction,
+    scope?: "single" | "series",
+  ) => {
     const eventKey = buildEventReferenceKey(item);
+    if (action === "accept" && item.seriesMasterId && !scope) {
+      setOverlapPrompt(null);
+      setOverlapErrorEventKey(null);
+      setAcceptMenu((current) =>
+        current?.eventKey === eventKey ? null : { eventKey, itemVersion: getItemVersion(item) },
+      );
+      return;
+    }
+    setAcceptMenu(null);
+    const targetEventId = scope === "series" ? item.seriesMasterId : null;
     const args = {
+      ...(targetEventId ? { targetEventId } : {}),
       action,
       calendarId: item.calendarId,
       comment: "",
@@ -196,7 +237,15 @@ function NewEventPopup({
     setOverlapErrorEventKey(null);
     setOverlapPrompt(null);
     try {
-      const conflicts = await onFindAcceptConflicts(toOverlapTarget(item));
+      const status = targetEventId ? await globalThis.calendarApi.sync.getStatus() : null;
+      const target = toCalendarOverlapTarget(
+        { ...item, id: item.eventId, recurrence: null, seriesMasterId: targetEventId },
+        { syncWindow: status?.syncWindow },
+      );
+      if (pendingLookupRef.current !== lookup) {
+        return;
+      }
+      const conflicts = await onFindAcceptConflicts(target);
       if (pendingLookupRef.current !== lookup) {
         return;
       }
@@ -327,15 +376,17 @@ function NewEventPopup({
           </p>
         )}
         <ul className="new-event-popup__list">
-          {items.map((item) => {
+          {[...groupInvitations(items)].map(([groupKey, dates]) => {
+            const item = dates.find((date) => date.eventId === selectedDates[groupKey]) ?? dates[0];
             const eventKey = buildEventReferenceKey(item);
+            const choosingScope = acceptMenu?.eventKey === eventKey;
             const isPending = respondMutation.isPending || checkingEventKey !== null;
             const itemOverlapPrompt = overlapPrompt?.eventKey === eventKey ? overlapPrompt : null;
             const organizerLabel =
               item.organizerName ?? item.organizerEmail ?? t("newEventPopup.noOrganizer");
 
             return (
-              <li className="new-event-popup__item" key={eventKey}>
+              <li className="new-event-popup__item" key={groupKey}>
                 <div className="new-event-popup__item-content">
                   <div className="new-event-popup__item-header">
                     <span className="new-event-popup__item-subject">{item.subject}</span>
@@ -350,9 +401,40 @@ function NewEventPopup({
                       </button>
                     )}
                   </div>
-                  <span className="new-event-popup__item-time">
-                    {formatEventTimeRange(item, timeFormat)}
-                  </span>
+                  {item.seriesMasterId && (
+                    <span className="new-event-popup__series">
+                      {item.isException
+                        ? t("newEventPopup.exception")
+                        : t("newEventPopup.recurring")}
+                      {dates.length > 1 &&
+                        ` · ${t("newEventPopup.pendingDates", { count: dates.length })}`}
+                    </span>
+                  )}
+                  {dates.length > 1 ? (
+                    <select
+                      aria-label={t("newEventPopup.pendingDates", { count: dates.length })}
+                      className="new-event-popup__dates"
+                      disabled={isPending}
+                      value={item.eventId}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        setSelectedDates((current) => ({ ...current, [groupKey]: value }));
+                        setAcceptMenu(null);
+                        setOverlapPrompt(null);
+                        setOverlapErrorEventKey(null);
+                      }}
+                    >
+                      {dates.map((date) => (
+                        <option key={date.eventId} value={date.eventId}>
+                          {formatEventTimeRange(date, timeFormat)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="new-event-popup__item-time">
+                      {formatEventTimeRange(item, timeFormat)}
+                    </span>
+                  )}
                   <span className="new-event-popup__item-status">
                     {statusLabels[item.kind ?? "invitation"]}
                   </span>
@@ -380,6 +462,7 @@ function NewEventPopup({
                   {item.kind !== "cancelled" && (
                     <>
                       <button
+                        aria-expanded={item.seriesMasterId ? choosingScope : undefined}
                         className="new-event-popup__action new-event-popup__action--accept"
                         disabled={isPending}
                         onClick={() => {
@@ -388,6 +471,9 @@ function NewEventPopup({
                         type="button"
                       >
                         {t("newEventPopup.actions.accept")}
+                        {item.seriesMasterId && (
+                          <span aria-hidden="true">{choosingScope ? " ▴" : " ▾"}</span>
+                        )}
                       </button>
                       <button
                         className="new-event-popup__action new-event-popup__action--tentative"
@@ -432,6 +518,15 @@ function NewEventPopup({
                     </button>
                   )}
                 </div>
+                {choosingScope && (
+                  <div className="new-event-popup__item-actions">
+                    <AcceptScopeButtons
+                      className="new-event-popup__action"
+                      disabled={isPending}
+                      onSelect={(scope) => void handleRespond(item, "accept", scope)}
+                    />
+                  </div>
+                )}
                 {(actionErrorEventKey === eventKey ||
                   (respondMutation.isError &&
                     buildEventReferenceKey(respondMutation.variables) === eventKey)) && (

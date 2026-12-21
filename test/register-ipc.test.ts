@@ -1818,8 +1818,63 @@ describe("register ipc", () => {
     );
   });
 
+  it("prevents simultaneous replies to the same series from different windows", async () => {
+    expect.hasAssertions();
+    const fixture = createFixture();
+    fixture.db.getEvent.mockReturnValue({
+      ...createCalendarEvent(),
+      isOrganizer: false,
+      seriesMasterId: "series-1",
+    });
+    const sync = createDeferred<ReturnType<typeof fixture.sync.getStatus>>();
+    fixture.sync.syncAll.mockReturnValueOnce(sync.promise);
+    const respond = fixture.handlers.get(IPC_CHANNELS.eventsRespond)!;
+    const args = {
+      action: "accept",
+      calendarId: "calendar-1",
+      eventId: "event-1",
+      targetEventId: "series-1",
+    };
+    const first = respond({ sender: fixture.inviteWebContents }, args);
+    await vi.waitFor(() => expect(fixture.sync.syncAll).toHaveBeenCalledOnce());
+    await expect(
+      respond({ sender: fixture.mainWebContents }, { ...args, eventId: "event-2" }),
+    ).rejects.toThrow("in progress");
+    sync.resolve(fixture.sync.getStatus());
+    await first;
+    expect(fixture.graph.respondToEvent).toHaveBeenCalledOnce();
+  });
+
+  it("rejects unrelated series targets before responding to an invitation", async () => {
+    expect.hasAssertions();
+    const fixture = createFixture();
+    fixture.db.getEvent.mockReturnValue({
+      ...createCalendarEvent(),
+      isOrganizer: false,
+      seriesMasterId: "master-a",
+    });
+    await expect(
+      fixture.handlers.get(IPC_CHANNELS.eventsRespond)?.(
+        { sender: fixture.inviteWebContents },
+        {
+          action: "accept",
+          calendarId: "calendar-1",
+          eventId: "event-1",
+          targetEventId: "master-b",
+        },
+      ),
+    ).rejects.toThrow("changed");
+    expect(fixture.graph.respondToEvent).not.toHaveBeenCalled();
+    expect(fixture.newEventNotifications.dismissIfCurrent).not.toHaveBeenCalled();
+  });
+
   it("waits for sync when accepting a recurring series from an occurrence", async () => {
     const fixture = createFixture();
+    fixture.db.getEvent.mockReturnValue({
+      ...createCalendarEvent(),
+      isOrganizer: false,
+      seriesMasterId: "series-1",
+    });
     const invokeEvent = { sender: fixture.mainWebContents };
 
     await fixture.handlers.get(IPC_CHANNELS.eventsRespond)?.(invokeEvent, {
