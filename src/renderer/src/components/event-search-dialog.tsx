@@ -4,7 +4,7 @@ import type {
   EventSearchSort,
   UserSettings,
 } from "@shared/schemas";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { DEFAULT_EVENT_SEARCH_SORT, eventSearchSortSchema } from "@shared/schema-values";
@@ -112,7 +112,7 @@ function EventSearchDialog({
   const sortButtonRef = useRef<HTMLButtonElement>(null);
   const sortOptionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
   const sortedCalendarIds = useMemo(
     () => [...visibleCalendarIds].toSorted((a, b) => a.localeCompare(b)),
@@ -122,8 +122,25 @@ function EventSearchDialog({
   const trimmedQuery = inputValue.trim();
   const isQueryEligible = trimmedQuery.length >= MIN_QUERY_LENGTH;
   const hasVisibleCalendars = visibleCalendarIds.length > 0;
-  const isPopupOpen = isOpen && hasVisibleCalendars && isQueryEligible;
-  const canSearch = isPopupOpen && trimmedQuery === debouncedQuery;
+  const canSearch =
+    isOpen && hasVisibleCalendars && isQueryEligible && trimmedQuery === debouncedQuery;
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) {
+      return;
+    }
+
+    const opener = document.activeElement;
+    dialog.showModal();
+    inputRef.current?.focus();
+    return () => {
+      dialog.close();
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus();
+      }
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -132,26 +149,7 @@ function EventSearchDialog({
       setActiveIndex(0);
       setSort(DEFAULT_EVENT_SEARCH_SORT);
       setIsSortMenuOpen(false);
-      const previouslyFocused = previouslyFocusedRef.current;
-      previouslyFocusedRef.current = null;
-      if (previouslyFocused && globalThis.document.contains(previouslyFocused)) {
-        previouslyFocused.focus();
-      }
-      return;
     }
-
-    const activeElement = globalThis.document.activeElement;
-    if (activeElement instanceof HTMLElement) {
-      previouslyFocusedRef.current = activeElement;
-    }
-
-    const focusTimeout = globalThis.setTimeout(() => {
-      inputRef.current?.focus();
-    }, 0);
-
-    return () => {
-      globalThis.clearTimeout(focusTimeout);
-    };
   }, [isOpen]);
 
   useEffect(() => {
@@ -206,7 +204,8 @@ function EventSearchDialog({
     staleTime: 30_000,
   });
 
-  const results = canSearch ? (searchQuery.data ?? []) : [];
+  const results = canSearch && searchQuery.isSuccess ? searchQuery.data : [];
+  const isPopupOpen = results.length > 0;
 
   useEffect(() => {
     setActiveIndex(0);
@@ -277,8 +276,14 @@ function EventSearchDialog({
     body = <div className="event-search-dialog__empty">{t("eventSearch.noVisibleCalendars")}</div>;
   } else if (!isQueryEligible) {
     body = <div className="event-search-dialog__empty">{t("eventSearch.hint")}</div>;
-  } else if (!canSearch || (searchQuery.isFetching && results.length === 0)) {
+  } else if (!canSearch || searchQuery.isPending || (searchQuery.isFetching && !isPopupOpen)) {
     body = <div className="event-search-dialog__empty">{t("eventSearch.loading")}</div>;
+  } else if (searchQuery.isError) {
+    body = (
+      <div className="event-search-dialog__empty" role="alert">
+        {t("eventSearch.error")}
+      </div>
+    );
   } else if (results.length === 0) {
     body = <div className="event-search-dialog__empty">{t("eventSearch.noResults")}</div>;
   } else {
@@ -359,150 +364,147 @@ function EventSearchDialog({
   const activeResultId = results[activeIndex] ? getResultId(activeIndex) : undefined;
 
   return (
-    <div className="dialog-scrim" role="presentation">
-      <button
-        aria-label={t("common.close")}
-        className="dialog-scrim__dismiss"
-        onClick={onClose}
-        type="button"
-      />
-      <div
-        aria-modal="true"
-        className="dialog-card event-search-dialog"
-        role="dialog"
-        aria-labelledby="event-search-dialog-title"
-      >
-        <header className="event-search-dialog__header">
-          <h3 id="event-search-dialog-title">{t("eventSearch.title")}</h3>
+    <dialog
+      aria-labelledby="event-search-dialog-title"
+      aria-modal="true"
+      className="dialog-card event-search-dialog"
+      closedby="any"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      ref={dialogRef}
+    >
+      <header className="event-search-dialog__header">
+        <h3 id="event-search-dialog-title">{t("eventSearch.title")}</h3>
+        <button
+          aria-label={t("common.close")}
+          className="event-search-dialog__close"
+          onClick={onClose}
+          type="button"
+        >
+          <CloseIcon />
+        </button>
+      </header>
+      <div className="event-search-dialog__input-row">
+        <span aria-hidden="true" className="event-search-dialog__input-icon">
+          <SearchIcon />
+        </span>
+        <input
+          aria-activedescendant={activeResultId}
+          aria-autocomplete="list"
+          aria-controls={isPopupOpen ? RESULTS_LISTBOX_ID : undefined}
+          aria-expanded={isPopupOpen}
+          aria-label={t("eventSearch.title")}
+          className="event-search-dialog__input"
+          disabled={!hasVisibleCalendars}
+          onChange={(changeEvent) => setInputValue(changeEvent.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={t("eventSearch.placeholder")}
+          ref={inputRef}
+          role="combobox"
+          type="search"
+          value={inputValue}
+        />
+        <div
+          className="event-search-dialog__sort-container"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              setIsSortMenuOpen(false);
+            }
+          }}
+          ref={sortContainerRef}
+        >
           <button
-            aria-label={t("common.close")}
-            className="event-search-dialog__close"
-            onClick={onClose}
-            type="button"
-          >
-            <CloseIcon />
-          </button>
-        </header>
-        <div className="event-search-dialog__input-row">
-          <span aria-hidden="true" className="event-search-dialog__input-icon">
-            <SearchIcon />
-          </span>
-          <input
-            aria-activedescendant={activeResultId}
-            aria-autocomplete="list"
-            aria-controls={isPopupOpen ? RESULTS_LISTBOX_ID : undefined}
-            aria-expanded={isPopupOpen}
-            aria-label={t("eventSearch.title")}
-            className="event-search-dialog__input"
+            aria-controls={isSortMenuOpen ? SORT_MENU_ID : undefined}
+            aria-expanded={isSortMenuOpen}
+            aria-haspopup="menu"
+            aria-label={t("eventSearch.sortButton")}
+            className="event-search-dialog__sort"
             disabled={!hasVisibleCalendars}
-            onChange={(changeEvent) => setInputValue(changeEvent.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={t("eventSearch.placeholder")}
-            ref={inputRef}
-            role="combobox"
-            type="search"
-            value={inputValue}
-          />
-          <div
-            className="event-search-dialog__sort-container"
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) {
-                setIsSortMenuOpen(false);
+            onClick={() => setIsSortMenuOpen((open) => !open)}
+            onKeyDown={(event) => {
+              if (handleSortMenuDismiss(event)) {
+                return;
+              }
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                setIsSortMenuOpen(true);
               }
             }}
-            ref={sortContainerRef}
+            ref={sortButtonRef}
+            title={t("eventSearch.sortButton")}
+            type="button"
           >
-            <button
-              aria-controls={isSortMenuOpen ? SORT_MENU_ID : undefined}
-              aria-expanded={isSortMenuOpen}
-              aria-haspopup="menu"
+            <SortIcon />
+            <span>{t(`eventSearch.sort.${sort}`)}</span>
+          </button>
+          {isSortMenuOpen && hasVisibleCalendars && (
+            <div
               aria-label={t("eventSearch.sortButton")}
-              className="event-search-dialog__sort"
-              disabled={!hasVisibleCalendars}
-              onClick={() => setIsSortMenuOpen((open) => !open)}
+              className="event-search-dialog__sort-menu"
+              id={SORT_MENU_ID}
               onKeyDown={(event) => {
                 if (handleSortMenuDismiss(event)) {
                   return;
                 }
-                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                  event.preventDefault();
-                  setIsSortMenuOpen(true);
-                }
-              }}
-              ref={sortButtonRef}
-              title={t("eventSearch.sortButton")}
-              type="button"
-            >
-              <SortIcon />
-              <span>{t(`eventSearch.sort.${sort}`)}</span>
-            </button>
-            {isSortMenuOpen && hasVisibleCalendars && (
-              <div
-                aria-label={t("eventSearch.sortButton")}
-                className="event-search-dialog__sort-menu"
-                id={SORT_MENU_ID}
-                onKeyDown={(event) => {
-                  if (handleSortMenuDismiss(event)) {
+                const index = sortOptionRefs.current.indexOf(
+                  globalThis.document.activeElement as HTMLButtonElement,
+                );
+                let nextIndex = index;
+                switch (event.key) {
+                  case "ArrowDown": {
+                    nextIndex = (index + 1) % SORT_OPTIONS.length;
+                    break;
+                  }
+                  case "ArrowUp": {
+                    nextIndex = (index - 1 + SORT_OPTIONS.length) % SORT_OPTIONS.length;
+                    break;
+                  }
+                  case "Home": {
+                    nextIndex = 0;
+                    break;
+                  }
+                  case "End": {
+                    nextIndex = SORT_OPTIONS.length - 1;
+                    break;
+                  }
+                  default: {
                     return;
                   }
-                  const index = sortOptionRefs.current.indexOf(
-                    globalThis.document.activeElement as HTMLButtonElement,
-                  );
-                  let nextIndex = index;
-                  switch (event.key) {
-                    case "ArrowDown": {
-                      nextIndex = (index + 1) % SORT_OPTIONS.length;
-                      break;
-                    }
-                    case "ArrowUp": {
-                      nextIndex = (index - 1 + SORT_OPTIONS.length) % SORT_OPTIONS.length;
-                      break;
-                    }
-                    case "Home": {
-                      nextIndex = 0;
-                      break;
-                    }
-                    case "End": {
-                      nextIndex = SORT_OPTIONS.length - 1;
-                      break;
-                    }
-                    default: {
-                      return;
-                    }
-                  }
-                  event.preventDefault();
-                  sortOptionRefs.current[nextIndex]?.focus();
-                }}
-                role="menu"
-              >
-                {SORT_OPTIONS.map((option, index) => (
-                  <button
-                    aria-checked={option === sort}
-                    className="event-search-dialog__sort-option"
-                    key={option}
-                    onClick={() => {
-                      setSort(option);
-                      setIsSortMenuOpen(false);
-                      inputRef.current?.focus();
-                    }}
-                    ref={(element) => {
-                      sortOptionRefs.current[index] = element;
-                    }}
-                    role="menuitemradio"
-                    tabIndex={-1}
-                    type="button"
-                  >
-                    <span>{t(`eventSearch.sort.${option}`)}</span>
-                    <span aria-hidden="true">{option === sort ? "✓" : ""}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+                }
+                event.preventDefault();
+                sortOptionRefs.current[nextIndex]?.focus();
+              }}
+              role="menu"
+            >
+              {SORT_OPTIONS.map((option, index) => (
+                <button
+                  aria-checked={option === sort}
+                  className="event-search-dialog__sort-option"
+                  key={option}
+                  onClick={() => {
+                    setSort(option);
+                    setIsSortMenuOpen(false);
+                    inputRef.current?.focus();
+                  }}
+                  ref={(element) => {
+                    sortOptionRefs.current[index] = element;
+                  }}
+                  role="menuitemradio"
+                  tabIndex={-1}
+                  type="button"
+                >
+                  <span>{t(`eventSearch.sort.${option}`)}</span>
+                  <span aria-hidden="true">{option === sort ? "✓" : ""}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {body}
       </div>
-    </div>
+      {body}
+    </dialog>
   );
 }
 

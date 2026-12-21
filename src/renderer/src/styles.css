@@ -2900,24 +2900,10 @@ button {
   padding: 4px;
 }
 
-.dialog-scrim {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 24px;
+.event-search-dialog::backdrop {
   background: rgba(var(--ink-black-rgb), 0.35);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  z-index: 1000;
-}
-
-.dialog-scrim__dismiss {
-  position: absolute;
-  inset: 0;
-  border: 0;
-  padding: 0;
-  background: transparent;
 }
 
 .dialog-card {
@@ -2932,7 +2918,10 @@ button {
   transform-origin: center;
 }
 
-.event-search-dialog {
+.event-search-dialog[open] {
+  position: fixed;
+  color: var(--ink);
+  overflow: visible;
   padding: 24px;
   display: flex;
   flex-direction: column;
@@ -3109,6 +3098,10 @@ button {
   text-align: center;
   color: var(--muted);
   font-size: 14px;
+}
+
+.event-search-dialog__empty[role="alert"] {
+  color: var(--banner-error-text);
 }
 
 .event-search-result {

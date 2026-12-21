@@ -151,6 +151,7 @@
     "placeholder": "Search by title, location, attendees…",
     "hint": "Type at least 2 characters",
     "loading": "Searching…",
+    "error": "Could not search for events. Try again.",
     "noResults": "No matching events",
     "noVisibleCalendars": "Select a calendar to search",
     "sortButton": "Change sort order",
