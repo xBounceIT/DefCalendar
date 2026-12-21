@@ -3940,6 +3940,9 @@ describe("event editor dialog", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    expect(onFindAcceptConflicts).not.toHaveBeenCalled();
+    expect(onRespond).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Accept entire series" }));
 
     await waitFor(() => {
       expect(onFindAcceptConflicts).toHaveBeenCalledWith(
@@ -3952,6 +3955,37 @@ describe("event editor dialog", () => {
       expect(onRespond).toHaveBeenCalledWith(attendeeEvent, "accept", "", true, "series-1");
     });
   });
+
+  it.each([true, false])(
+    "accepts only a moved occurrence with sendResponse=%s",
+    async (sendResponse) => {
+      expect.hasAssertions();
+      const event = createAttendeeEvent({ type: "exception", seriesMasterId: "series-1" });
+      const onFindAcceptConflicts = vi.fn().mockResolvedValue([]);
+      const onRespond = vi.fn().mockResolvedValue(undefined);
+      renderDialog({ onFindAcceptConflicts, onRespond, state: { event, mode: "edit" } });
+
+      if (!sendResponse) {
+        fireEvent.click(screen.getByRole("button", { name: "Other" }));
+      }
+      fireEvent.click(
+        screen.getByRole("button", { name: sendResponse ? "Accept" : "Accept without sending" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Accept this occurrence only" }));
+
+      await waitFor(() =>
+        expect(onRespond).toHaveBeenCalledExactlyOnceWith(event, "accept", "", sendResponse),
+      );
+      expect(onFindAcceptConflicts).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          eventId: event.id,
+          lookupStart: event.start,
+          lookupEnd: event.end,
+          seriesMasterId: null,
+        }),
+      );
+    },
+  );
 
   it("blocks accept until overlapping events are confirmed", async () => {
     const attendeeEvent = createAttendeeEvent();

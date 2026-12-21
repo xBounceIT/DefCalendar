@@ -18,6 +18,11 @@ interface EventTimeRange {
   start: number;
 }
 
+type OverlapEvent = Pick<
+  CalendarEvent,
+  "calendarId" | "id" | "start" | "end" | "isAllDay" | "seriesMasterId" | "recurrence"
+>;
+
 interface CalendarOverlapOptions {
   now?: Date;
   syncWindow?: null | SyncWindowDays;
@@ -30,7 +35,7 @@ const BUSY_AVAILABILITY = new Set(["busy", "oof", "workingElsewhere", "unknown"]
 const SERIES_LOOKUP_DAYS = 365;
 
 function toCalendarOverlapTarget(
-  event: CalendarEvent,
+  event: OverlapEvent,
   options: CalendarOverlapOptions = {},
 ): CalendarOverlapTarget {
   const seriesMasterId = event.seriesMasterId ?? null;
@@ -161,7 +166,7 @@ function isTargetEvent(target: CalendarOverlapTarget, candidate: CalendarEvent):
   );
 }
 
-function getSeriesLookupEnd(event: CalendarEvent, cacheEndTime: number): string {
+function getSeriesLookupEnd(event: OverlapEvent, cacheEndTime: number): string {
   const startTime = new Date(event.start).getTime();
   const endTime = new Date(event.end).getTime();
   if (Number.isNaN(startTime) || Number.isNaN(endTime) || startTime >= endTime) {
@@ -175,7 +180,7 @@ function getSeriesLookupEnd(event: CalendarEvent, cacheEndTime: number): string 
   ).toISOString();
 }
 
-function getSeriesLookupStart(event: CalendarEvent, cacheStartTime: number): string {
+function getSeriesLookupStart(event: OverlapEvent, cacheStartTime: number): string {
   const startTime = new Date(event.start).getTime();
   if (Number.isNaN(startTime)) {
     return event.start;
@@ -191,7 +196,7 @@ function getSeriesLookupStart(event: CalendarEvent, cacheStartTime: number): str
 }
 
 function getRecurrenceLookupEnd(
-  event: CalendarEvent,
+  event: OverlapEvent,
   startTime: number,
   duration: number,
 ): null | number {
@@ -215,7 +220,7 @@ function getRecurrenceLookupEnd(
   return startTime + Math.max(occurrences - 1, 0) * interval * daysPerInterval * DAY_MS + duration;
 }
 
-function getRecurrenceLookupStart(event: CalendarEvent, fallbackTime: number): null | number {
+function getRecurrenceLookupStart(event: OverlapEvent, fallbackTime: number): null | number {
   const recurrence = event.recurrence;
   if (!recurrence) {
     return null;

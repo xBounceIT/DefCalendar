@@ -70,6 +70,29 @@ describe("new event notification service", () => {
     },
   );
 
+  it("preserves the series identity and keeps moved exceptions separate across restarts", () => {
+    expect.hasAssertions();
+    const service = new NewEventNotificationService(now);
+    const occurrence = createInvite({ type: "occurrence", seriesMasterId: "master-1" });
+    const exception = { ...occurrence, id: "event-2", type: "exception" };
+    service.recordCandidates([occurrence, exception]);
+    expect(service.getItems()).toMatchObject([
+      { eventId: occurrence.id, seriesMasterId: "master-1" },
+      { eventId: exception.id, seriesMasterId: "master-1", isException: true },
+    ]);
+    const legacy = service.getItems().map(({ seriesMasterId, isException, ...item }) => item);
+    const store = {
+      listPendingInvites: () => legacy,
+      getEvent: (calendarId: string, id: string) =>
+        [occurrence, exception].find((e) => e.calendarId === calendarId && e.id === id) ?? null,
+      savePendingInvites: vi.fn(),
+    };
+    expect(new NewEventNotificationService(now, store).getItems()).toStrictEqual(
+      service.getItems(),
+    );
+    expect(store.savePendingInvites).toHaveBeenCalledOnce();
+  });
+
   it("migrates persisted notices without revisions once before exposing them to clients", () => {
     const initial = new NewEventNotificationService(now);
     const event = createInvite({ responseStatus: { response: "accepted", time: null } });
