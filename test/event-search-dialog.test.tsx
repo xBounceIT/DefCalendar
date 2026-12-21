@@ -137,6 +137,25 @@ describe("eventSearchDialog visibility", () => {
 });
 
 describe("eventSearchDialog query lifecycle", () => {
+  it("distinguishes a failed search from a successful empty search and recovers", async () => {
+    expect.hasAssertions();
+    searchMock.mockRejectedValueOnce(new Error("internal details")).mockResolvedValueOnce([]);
+    const { onSelect } = renderDialog();
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "agenda" } });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Could not search for events. Try again.");
+    expect(screen.queryByText("No matching events")).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelect).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "absent" } });
+    await screen.findByText("No matching events");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("does not call search until 2+ characters are typed", async () => {
     renderDialog();
     const input = screen.getByRole("combobox") as HTMLInputElement;
@@ -310,6 +329,24 @@ describe("eventSearchDialog query lifecycle", () => {
 });
 
 describe("eventSearchDialog keyboard nav", () => {
+  it("opens a native modal, handles cancellation outside the input and restores focus", () => {
+    expect.hasAssertions();
+    render(<button type="button">Search</button>);
+    const { onClose, rerenderDialog } = renderDialog({ isOpen: false });
+    const opener = screen.getByRole("button", { name: "Search" });
+    opener.focus();
+    rerenderDialog({ isOpen: true });
+    const dialog = screen.getByRole("dialog", { name: "Search events" });
+    expect(dialog).toBeInstanceOf(HTMLDialogElement);
+    expect(dialog).toHaveAttribute("open");
+    expect(screen.getByRole("combobox")).toHaveFocus();
+    screen.getByRole("button", { name: /sort/i }).focus();
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(onClose).toHaveBeenCalledOnce();
+    rerenderDialog({ isOpen: false });
+    expect(opener).toHaveFocus();
+  });
+
   it.each([false, true])("closes the sort menu on Tab with shift=%s", async (shiftKey) => {
     expect.hasAssertions();
     const { onClose } = renderDialog();

@@ -90,6 +90,7 @@ class AppDatabase {
     this.db = new Database(databasePath);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("foreign_keys = ON");
+    this.db.function("event_search_text", { deterministic: true }, normalizeEventSearchText);
     this.migrate();
   }
 
@@ -627,14 +628,14 @@ class AppDatabase {
   }
 
   searchEvents(args: SearchEventsArgs): CalendarEvent[] {
-    const normalizedQuery = normalizeContactSearchValue(args.query);
-    if (!normalizedQuery) {
+    const normalizedQuery = normalizeEventSearchText(args.query);
+    if (!normalizedQuery || /^["'<>(),;:\s]+$/u.test(normalizedQuery)) {
       return [];
     }
 
     const escaped = escapeLikePattern(normalizedQuery);
     const matchClauses = [
-      String.raw`LOWER(subject) LIKE @contains ESCAPE '\'`,
+      String.raw`event_search_text(subject) LIKE @contains ESCAPE '\'`,
       String.raw`LOWER(IFNULL(json_extract(payload_json, '$.bodyPreview'), '')) LIKE @contains ESCAPE '\'`,
       String.raw`LOWER(IFNULL(json_extract(payload_json, '$.location'), '')) LIKE @contains ESCAPE '\'`,
       String.raw`LOWER(IFNULL(json_extract(payload_json, '$.categories'), '')) LIKE @contains ESCAPE '\'`,
@@ -669,8 +670,8 @@ class AppDatabase {
     const statement = this.db.prepare(String.raw`
       SELECT payload_json,
         CASE
-          WHEN LOWER(subject) LIKE @prefix ESCAPE '\' THEN 0
-          WHEN LOWER(subject) LIKE @contains ESCAPE '\' THEN 1
+          WHEN event_search_text(subject) LIKE @prefix ESCAPE '\' THEN 0
+          WHEN event_search_text(subject) LIKE @contains ESCAPE '\' THEN 1
           ELSE 2
         END AS sort_rank
       FROM events
@@ -1700,6 +1701,10 @@ function normalizeContactEmail(value: null | string | undefined): null | string 
 function normalizeContactName(value: null | string | undefined): null | string {
   const normalized = value?.trim();
   return normalized || null;
+}
+
+function normalizeEventSearchText(value: string): string {
+  return value.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 function normalizeContactSearchValue(value: null | string | undefined): string {

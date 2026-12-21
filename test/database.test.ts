@@ -18,6 +18,7 @@ function createSqliteDatabase(sqlite: DatabaseSync): AppDatabase {
   openDatabase.mockImplementationOnce(
     class {
       pragma = (value: string) => sqlite.exec(`PRAGMA ${value}`);
+      function = sqlite.function.bind(sqlite);
       exec = (sql: string) => sqlite.exec(sql);
       prepare = (sql: string) => sqlite.prepare(sql);
       transaction =
@@ -766,6 +767,44 @@ describe("database", () => {
       "location",
       "preview",
     ]);
+  });
+
+  it.each([
+    ["L'incontro del gruppo", "l'incontro"],
+    ["L’arte a Milano", "L’arte"],
+    ["Piano: revisione", "no: rev"],
+    ["CAFFÈ ITALIANO", "caffè"],
+    ["Città: l'Èquipe", "L'èquipe".normalize("NFD")],
+  ])("finds the complete title and a fragment of %s", (subject, fragment) => {
+    expect.hasAssertions();
+    const { db, sqlite } = createDatabaseFixture();
+    seedReminderCalendar(sqlite);
+    db.upsertEvent({ ...createStoredReminderEvent(), subject });
+
+    const search = (query: string) => db.searchEvents({ limit: 30, query, sort: "recent" });
+    expect(search(subject)).toMatchObject([{ subject }]);
+    expect(search(fragment)).toMatchObject([{ subject }]);
+  });
+
+  it("ranks literal title prefixes ahead of newer substring matches", () => {
+    expect.hasAssertions();
+    const { db, sqlite } = createDatabaseFixture();
+    seedReminderCalendar(sqlite);
+    const event = createStoredReminderEvent();
+    db.upsertEvent({ ...event, id: "prefix", subject: "È ora: l'incontro" });
+    db.upsertEvent({
+      ...event,
+      id: "substring",
+      subject: "Avviso È ora: l'incontro",
+      start: "2026-03-30T10:15:00.000Z",
+    });
+    db.upsertEvent({ ...event, id: "other", subject: "è ora l incontro" });
+
+    expect(
+      db
+        .searchEvents({ limit: 30, query: "è ora: l'incontro", sort: "relevance" })
+        .map(({ id }) => id),
+    ).toStrictEqual(["prefix", "substring"]);
   });
 
   it("returns no results for a punctuation-only event search", () => {
