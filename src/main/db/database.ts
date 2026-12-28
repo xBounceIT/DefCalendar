@@ -634,16 +634,17 @@ class AppDatabase {
     }
 
     const escaped = escapeLikePattern(normalizedQuery);
+    const detailNormalizer = /\P{ASCII}/u.test(normalizedQuery) ? "event_search_text" : "LOWER";
     const matchClauses = [
       String.raw`event_search_text(subject) LIKE @contains ESCAPE '\'`,
-      String.raw`LOWER(IFNULL(json_extract(payload_json, '$.bodyPreview'), '')) LIKE @contains ESCAPE '\'`,
-      String.raw`LOWER(IFNULL(json_extract(payload_json, '$.location'), '')) LIKE @contains ESCAPE '\'`,
+      String.raw`${detailNormalizer}(IFNULL(json_extract(payload_json, '$.bodyPreview'), '')) LIKE @contains ESCAPE '\'`,
+      String.raw`${detailNormalizer}(IFNULL(json_extract(payload_json, '$.location'), '')) LIKE @contains ESCAPE '\'`,
       String.raw`LOWER(IFNULL(json_extract(payload_json, '$.categories'), '')) LIKE @contains ESCAPE '\'`,
       String.raw`EXISTS (
         SELECT 1
         FROM json_each(IFNULL(json_extract(payload_json, '$.attendees'), '[]')) AS attendee
-        WHERE LOWER(IFNULL(json_extract(attendee.value, '$.name'), '')) LIKE @contains ESCAPE '\'
-           OR LOWER(IFNULL(json_extract(attendee.value, '$.email'), '')) LIKE @contains ESCAPE '\'
+        WHERE ${detailNormalizer}(IFNULL(json_extract(attendee.value, '$.name'), '')) LIKE @contains ESCAPE '\'
+           OR ${detailNormalizer}(IFNULL(json_extract(attendee.value, '$.email'), '')) LIKE @contains ESCAPE '\'
       )`,
     ];
     const filters: string[] = [`(${matchClauses.join(" OR ")})`];
