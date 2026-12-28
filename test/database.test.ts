@@ -786,6 +786,34 @@ describe("database", () => {
     expect(search(fragment)).toMatchObject([{ subject }]);
   });
 
+  it.each(["CITTÀ VERDE", "NICOLÒ BIANCHI", "CAFFÈ LUNGO", "ANDRÉ@example.test"])(
+    "matches accented text in cached event details for %s",
+    (text) => {
+      expect.hasAssertions();
+      const { db, sqlite } = createDatabaseFixture();
+      seedReminderCalendar(sqlite);
+      const event = {
+        ...createStoredReminderEvent(),
+        subject: "Rassegna locale",
+        location: "CITTÀ VERDE",
+        bodyPreview: "CAFFÈ LUNGO",
+        attendees: [
+          {
+            email: "ANDRÉ@example.test",
+            name: "NICOLÒ BIANCHI",
+            type: "required" as const,
+            response: null,
+          },
+        ],
+      };
+      db.upsertEvent(event);
+
+      const search = (query: string) => db.searchEvents({ limit: 30, query, sort: "recent" });
+      expect(search(text)).toMatchObject([{ id: event.id }]);
+      expect(search(text.toLowerCase().normalize("NFD"))).toMatchObject([{ id: event.id }]);
+    },
+  );
+
   it("ranks literal title prefixes ahead of newer substring matches", () => {
     expect.hasAssertions();
     const { db, sqlite } = createDatabaseFixture();
